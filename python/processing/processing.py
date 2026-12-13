@@ -18,7 +18,6 @@ def buildButtonLookup():
     """
     paths = [
             config.INPUT_PATH.parent.parent.parent / "Assets" , # basegame
-            config.INPUT_PATH.parent.parent.parent.parent / "Art Assets", # basegame archives i extracted them once into an Art Assets folder.
             config.INPUT_PATH.parent.parent.parent / "Warlords/Assets", # Warlords
             config.INPUT_PATH.parent.parent / "Assets", # BTS
             config.INPUT_PATH / "Assets", # Mod
