@@ -6,5 +6,5 @@ OUTPUT_PATH = Path("docs/")
 
 EXTRACTION_BRANCH = "extraction"
 
-MKDOCS_OUTPUT_PATH = Path("site/")
+MKDOCS_OUTPUT_PATH = Path("output/site-base/")
 DOMAIN = "domain.com"

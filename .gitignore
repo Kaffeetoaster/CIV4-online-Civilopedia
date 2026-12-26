@@ -38,5 +38,5 @@ deploy.sh
 
 ## Ignore the output directory
 docs/
-site/
+output/site-base/
 mkdocs.yml
