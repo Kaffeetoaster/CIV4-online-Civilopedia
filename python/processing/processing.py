@@ -2,10 +2,57 @@
 from pathlib import Path
 from unicodedata import category
 from PIL import Image
-import os 
+import os
 import re
+import shutil
 
-import config 
+import config
+
+## Output asset handling
+
+IMAGE_SUFFIX = ".webp"
+
+# Folders in OUTPUT_PATH/Assets that are not generated and must survive the cleanup.
+STATIC_ASSET_DIRS = {"web"}
+
+# Output paths already written during this run, mapped to their (width, height),
+# so repeated buttons are saved only once and the HTML can carry the image size.
+_saved_images = {}
+
+
+def cleanGeneratedAssets():
+    """
+    Delete all generated images in OUTPUT_PATH/Assets, so stale files from earlier runs do not end up on the site.
+    Folders listed in STATIC_ASSET_DIRS are kept.
+    """
+    assets_path = config.OUTPUT_PATH / "Assets"
+    if not assets_path.exists():
+        return
+    for child in assets_path.iterdir():
+        if child.name in STATIC_ASSET_DIRS:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    _saved_images.clear()
+
+
+def saveImage(img, output_path, lossless=False):
+    """
+    Save an image as WebP. Each output path is only written once per run.
+    """
+    if output_path in _saved_images:
+        return
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGBA")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if lossless:
+        img.save(output_path, "WEBP", lossless=True, method=6)
+    else:
+        img.save(output_path, "WEBP", quality=90, method=6)
+    _saved_images[output_path] = img.size
+
 
 ## Button processing functions
 
@@ -46,7 +93,7 @@ def loadButtonFromAtlas(atlas_info, buttonLookup):
 
 def convertButtonImage(button, buttonLookup):
     """
-    Given button info convert the button image to png and save it to the output path.
+    Given button info convert the button image to webp and save it to the output path.
     
     Returns the new path to the button image.
     """
@@ -56,21 +103,29 @@ def convertButtonImage(button, buttonLookup):
     
     if len(source)==5: # atlas info with leading comma   
         button_info = source[2:]
-        file_path = Path(f"Art/Interface/Atlas/{Path(source[2]).stem}_{source[3]}_{source[4]}.png")
+        file_path = Path(f"Art/Interface/Atlas/{Path(source[2]).stem}_{source[3]}_{source[4]}{IMAGE_SUFFIX}")
     elif len(source)==4: # atlas info
         button_info = source[1:]
-        file_path = Path(f"Art/Interface/Atlas/{Path(source[1]).stem}_{source[2]}_{source[3]}.png")    
-    elif len(source)==2: # weird path 
+        file_path = Path(f"Art/Interface/Atlas/{Path(source[1]).stem}_{source[2]}_{source[3]}{IMAGE_SUFFIX}")
+    elif len(source)==2: # weird path
         button_info = source[1]
-        file_path = Path(source[1]).with_suffix(".png")
+        file_path = Path(source[1]).with_suffix(IMAGE_SUFFIX)
     else: # normal path
         button_info = source[0]
-        file_path = Path(source[0]).with_suffix(".png")
-        
+        file_path = Path(source[0]).with_suffix(IMAGE_SUFFIX)
+
     if button_info == "" or button_info is None:
         print(f"Button info is empty for button {button}.")
         return ""
-    
+
+    if button.get("link", "") != "":
+        file_path = Path(f"Art/Interface/{button['link'].replace('#', '/').replace(' ', '-')}{IMAGE_SUFFIX}")
+
+    output_path = config.OUTPUT_PATH / "Assets" / file_path
+    if output_path in _saved_images:
+        button["imgSize"] = _saved_images[output_path]
+        return str(file_path)
+
     if type(button_info) is list:
         # load button from atlas
         img = loadButtonFromAtlas(button_info, buttonLookup)
@@ -83,13 +138,9 @@ def convertButtonImage(button, buttonLookup):
             print(f"Button path not found for {button_info}.")
             return ""
         img = Image.open(absolute_button_path)
-    
-    if button.get("link", "") != "":
-        file_path = Path(f"Art/Interface/{button['link'].replace('#', '/').replace(' ', '-')}.png")
-    
-    output_path = config.OUTPUT_PATH / "Assets" / file_path
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(output_path)
+
+    saveImage(img, output_path)
+    button["imgSize"] = _saved_images[output_path]
     return str(file_path)
     
 
@@ -114,6 +165,11 @@ def buildHTMLForButton(button, isTree = False, previewpos = (True, True)):
     else: 
         text = Path(button["source"]).stem
         
+    # explicit size, so lazy loaded images keep their space before they are loaded
+    sizeattrs = ""
+    if button.get("imgSize"):
+        sizeattrs = f' width="{button["imgSize"][0]}" height="{button["imgSize"][1]}"'
+        
     if isTree:
         buttonstyle = f"width: {button['width']}px; height: {button['height']}px;"
         containerstyle = f"position:absolute; left: {button['x']}px; top: {button['y']}px; "
@@ -131,27 +187,27 @@ def buildHTMLForButton(button, isTree = False, previewpos = (True, True)):
         if isLink:
             # assume also has a preview, since its a link
             return (f'<span class="button-with-preview" style="{containerstyle}">'
-                    f'<a href="{link}" title="{text}"><img src="../../Assets/{button["source"]}" alt="{text}" style="{buttonstyle}"></a>'
+                    f'<a href="{link}" title="{text}"><img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}" style="{buttonstyle}"></a>'
                     f'<span class="preview-text" style="{previewstyle}">{previewText} </span></span>')
         elif hasPreview:
             return (f'<span class="button-with-preview" style="{containerstyle}">'
-                    f'<img src="../../Assets/{button["source"]}" alt="{text}" style="{buttonstyle}">'
+                    f'<img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}" style="{buttonstyle}">'
                     f'<span class="preview-text" style="{previewstyle}">{previewText}</span></span>')
         else:
             # no link, no preview, so the arrows
-            return f'<img src="../../Assets/{button["source"]}" alt="{text}" style="{containerstyle + buttonstyle}">'
+            return f'<img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}" style="{containerstyle + buttonstyle}">'
     else:
         if isLink:
             # assume also has a preview, since its a link
             return (f'<span class="button-with-preview">'
-                    f'<a href="{link}" title="{text}"><img src="../../Assets/{button["source"]}" alt="{text}"></a>'
+                    f'<a href="{link}" title="{text}"><img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}"{sizeattrs}></a>'
                     f'<span class="preview-text">{previewText}</span></span>')
         elif hasPreview:
             return (f'<span class="button-with-preview">'
-                    f'<img src="../../Assets/{button["source"]}" alt="{text}">'
+                    f'<img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}"{sizeattrs}>'
                     f'<span class="preview-text">{previewText}</span></span>')
         else:
-            return f'<img src="../../Assets/{button["source"]}" alt="{text}">'
+            return f'<img loading="lazy" src="../../Assets/{button["source"]}" alt="{text}"{sizeattrs}>'
 
 
 
@@ -325,9 +381,8 @@ def extractGlyphsFromFontAtlas():
         
         i = num-0x0100
         glyph_img = font_img.crop((i*21,offset_top,i*22+21,offset_top+21))
-        output_path = config.OUTPUT_PATH / f"Assets/Symbols/{num:04x}.png"
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        glyph_img.save(output_path)
+        output_path = config.OUTPUT_PATH / f"Assets/Symbols/{num:04x}{IMAGE_SUFFIX}"
+        saveImage(glyph_img, output_path, lossless=True)
     
     # others glyhs starting with the commerce types
     for num in range(0x0113, 0x0113+25*9):
@@ -346,9 +401,8 @@ def extractGlyphsFromFontAtlas():
         
         # dont save empty glyphs!
         if glyph_img.getbbox() is not None:
-            output_path = config.OUTPUT_PATH / f"Assets/Symbols/{num:04x}.png"
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            glyph_img.save(output_path)         
+            output_path = config.OUTPUT_PATH / f"Assets/Symbols/{num:04x}{IMAGE_SUFFIX}"
+            saveImage(glyph_img, output_path, lossless=True)
         
 
 
@@ -357,7 +411,7 @@ def buildHTMLForSymbol(SymbolID):
     """
     Given a symbol ID, return HTML code to display the symbol.
     """
-    source = f"{SymbolID}.png"
+    source = f"{SymbolID}{IMAGE_SUFFIX}"
     if not (config.OUTPUT_PATH / f"Assets/Symbols/{source}").exists():
         return f"&#x{SymbolID};"
     

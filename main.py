@@ -190,6 +190,8 @@ def buildCivilopediaData(raw_CivilopediaData=None, buttonLookup=None, linkLookup
 if __name__ == "__main__":
 	start_new_log()
 	# loading all data and preparing lookups
+	print("Removing generated images from the previous run...")
+	cleanGeneratedAssets()
 	print("Loading raw data and preparing lookups...")
 	raw_CivilopediaData = loadCivilopediaData()
 	raw_TechTreeData = loadTechTreeData()
