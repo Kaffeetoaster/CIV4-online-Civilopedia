@@ -1,0 +1,42 @@
+
+# Notes
+Notes.md
+options.md
+Notes/
+HowTo.md
+
+# testing
+data/
+testing.txt
+testing/
+test.py
+
+# logging
+*.log
+logs/
+
+## venv and python files
+venv/
+.env/
+__pycache__/
+*.pyc
+
+
+# config files
+config/config.py
+config.py
+
+
+
+# github and vscode files
+*.code-workspace
+
+
+
+# Deployment files
+deploy.sh
+
+## Ignore the output directory
+docs/
+site/
+mkdocs.yml
